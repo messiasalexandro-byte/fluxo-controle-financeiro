@@ -79,3 +79,19 @@ Recomendação: transformar o Fluxo em PWA (app instalável pelo navegador), sem
 - `service-worker.js` que guarda o app no aparelho: usa a rede quando há internet e o cache quando não há.
 - Meta tags para iPhone e ajustes de layout para entalhe e barra de gestos.
 - Teste em navegador automático simulando celular: manifesto lido, service worker ativo e app abrindo **offline** sem erros.
+
+---
+
+## 5. Gerar o APK para Android
+
+> **Usuário:** Tem como usar dentro do celular sem ser no navegador?
+
+Explicado que, depois de instalado, o app já abre fora do navegador (tela cheia, ícone próprio). Para ter um arquivo de instalação, a opção gratuita no Android é gerar um APK pelo PWABuilder. No iPhone não há caminho gratuito.
+
+> **Usuário:** Quero o APK, me ajuda no PWABuilder.
+
+### O que foi feito
+
+- APK gerado pelo serviço do PWABuilder (pacote `io.github.messiasalexandro_byte.fluxo`, versão 1.0.0, Android 7 ou superior). A primeira tentativa falhou porque a versão mínima do Android precisava ser 24.
+- Arquivos guardados **fora do repositório**, na pasta `Fluxo - APK Android` da Área de Trabalho: `Fluxo.apk`, o `.aab` (para a Play Store), a chave de assinatura e as senhas. A chave e as senhas não vão para o GitHub (`.gitignore` atualizado).
+- Criado o repositório `messiasalexandro-byte.github.io` com `.well-known/assetlinks.json`, que prova ao Android que o app e o site são do mesmo dono. Com isso o app abre em tela cheia, sem barra de endereço. Verificação confirmada pela API do Google.
