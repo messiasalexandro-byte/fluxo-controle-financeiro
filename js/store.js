@@ -2,33 +2,33 @@
    Store: estado, persistência, regras de negócio
    ========================================================= */
 const STORAGE_KEY = 'fluxo.financeiro.v1';
-const PALETTE = ['#7c5cff', '#22d3ee', '#10b981', '#f59e0b', '#f43f5e', '#3b82f6', '#ec4899', '#a3e635', '#f97316', '#14b8a6', '#8b5cf6', '#eab308', '#06b6d4', '#ef4444', '#64748b'];
+const PALETTE = ['#0E9F6E', '#3E7CB1', '#D9941E', '#5B6CC9', '#D9576B', '#2A9D8F', '#E07A3F', '#A55FC0', '#C8553D', '#7A6AD8', '#CF6A9F', '#2B9BC8', '#8C9A3B', '#6E7D77', '#0F1A17'];
 const GROUPS = { need: 'Necessidade', want: 'Desejo' };
 
 const DEFAULT_CATEGORIES = [
   // Despesas — group: need (essencial) | want (estilo de vida)
-  { id: 'c-moradia', name: 'Moradia', type: 'expense', icon: '🏠', color: '#7c5cff', group: 'need' },
-  { id: 'c-mercado', name: 'Mercado', type: 'expense', icon: '🛒', color: '#10b981', group: 'need' },
-  { id: 'c-contas', name: 'Contas da casa', type: 'expense', icon: '💡', color: '#eab308', group: 'need' },
-  { id: 'c-transporte', name: 'Transporte', type: 'expense', icon: '🚗', color: '#3b82f6', group: 'need' },
-  { id: 'c-saude', name: 'Saúde', type: 'expense', icon: '💊', color: '#14b8a6', group: 'need' },
-  { id: 'c-educacao', name: 'Educação', type: 'expense', icon: '📚', color: '#06b6d4', group: 'need' },
-  { id: 'c-impostos', name: 'Impostos e taxas', type: 'expense', icon: '🧾', color: '#64748b', group: 'need' },
-  { id: 'c-restaurantes', name: 'Restaurantes', type: 'expense', icon: '🍽️', color: '#f97316', group: 'want' },
-  { id: 'c-lazer', name: 'Lazer', type: 'expense', icon: '🎬', color: '#ec4899', group: 'want' },
-  { id: 'c-compras', name: 'Compras', type: 'expense', icon: '🛍️', color: '#f43f5e', group: 'want' },
-  { id: 'c-assinaturas', name: 'Assinaturas', type: 'expense', icon: '📺', color: '#8b5cf6', group: 'want' },
-  { id: 'c-cuidados', name: 'Cuidados pessoais', type: 'expense', icon: '💅', color: '#d946ef', group: 'want' },
-  { id: 'c-viagens', name: 'Viagens', type: 'expense', icon: '✈️', color: '#22d3ee', group: 'want' },
-  { id: 'c-pets', name: 'Pets', type: 'expense', icon: '🐾', color: '#a3e635', group: 'want' },
-  { id: 'c-outros', name: 'Outros', type: 'expense', icon: '📦', color: '#94a3b8', group: 'want' },
+  { id: 'c-moradia', name: 'Moradia', type: 'expense', icon: '🏠', ico: 'c_home', color: '#3E7CB1', group: 'need' },
+  { id: 'c-mercado', name: 'Mercado', type: 'expense', icon: '🛒', ico: 'c_cart', color: '#0E9F6E', group: 'need' },
+  { id: 'c-contas', name: 'Contas da casa', type: 'expense', icon: '💡', ico: 'c_bulb', color: '#D9941E', group: 'need' },
+  { id: 'c-transporte', name: 'Transporte', type: 'expense', icon: '🚗', ico: 'c_car', color: '#5B6CC9', group: 'need' },
+  { id: 'c-saude', name: 'Saúde', type: 'expense', icon: '💊', ico: 'c_health', color: '#D9576B', group: 'need' },
+  { id: 'c-educacao', name: 'Educação', type: 'expense', icon: '📚', ico: 'c_book', color: '#2A9D8F', group: 'need' },
+  { id: 'c-impostos', name: 'Impostos e taxas', type: 'expense', icon: '🧾', ico: 'c_receipt', color: '#4F6D7A', group: 'need' },
+  { id: 'c-restaurantes', name: 'Restaurantes', type: 'expense', icon: '🍽️', ico: 'c_food', color: '#E07A3F', group: 'want' },
+  { id: 'c-lazer', name: 'Lazer', type: 'expense', icon: '🎬', ico: 'c_film', color: '#A55FC0', group: 'want' },
+  { id: 'c-compras', name: 'Compras', type: 'expense', icon: '🛍️', ico: 'c_bag', color: '#9C6B4E', group: 'want' },
+  { id: 'c-assinaturas', name: 'Assinaturas', type: 'expense', icon: '📺', ico: 'c_tv', color: '#7A6AD8', group: 'want' },
+  { id: 'c-cuidados', name: 'Cuidados pessoais', type: 'expense', icon: '💅', ico: 'c_scissors', color: '#CF6A9F', group: 'want' },
+  { id: 'c-viagens', name: 'Viagens', type: 'expense', icon: '✈️', ico: 'c_plane', color: '#2B9BC8', group: 'want' },
+  { id: 'c-pets', name: 'Pets', type: 'expense', icon: '🐾', ico: 'c_paw', color: '#8C9A3B', group: 'want' },
+  { id: 'c-outros', name: 'Outros', type: 'expense', icon: '📦', ico: 'c_box', color: '#8A97A0', group: 'want' },
   // Receitas
-  { id: 'r-salario', name: 'Salário', type: 'income', icon: '💼', color: '#10b981' },
-  { id: 'r-freela', name: 'Freelance', type: 'income', icon: '💻', color: '#22d3ee' },
-  { id: 'r-rendimentos', name: 'Rendimentos', type: 'income', icon: '📈', color: '#7c5cff' },
-  { id: 'r-vendas', name: 'Vendas', type: 'income', icon: '🏷️', color: '#f59e0b' },
-  { id: 'r-presente', name: 'Presentes', type: 'income', icon: '🎁', color: '#ec4899' },
-  { id: 'r-outros', name: 'Outras receitas', type: 'income', icon: '💰', color: '#94a3b8' },
+  { id: 'r-salario', name: 'Salário', type: 'income', icon: '💼', ico: 'c_briefcase', color: '#0E9F6E' },
+  { id: 'r-freela', name: 'Freelance', type: 'income', icon: '💻', ico: 'c_laptop', color: '#2B9BC8' },
+  { id: 'r-rendimentos', name: 'Rendimentos', type: 'income', icon: '📈', ico: 'c_trend', color: '#3E7CB1' },
+  { id: 'r-vendas', name: 'Vendas', type: 'income', icon: '🏷️', ico: 'c_tag', color: '#D9941E' },
+  { id: 'r-presente', name: 'Presentes', type: 'income', icon: '🎁', ico: 'c_gift', color: '#CF6A9F' },
+  { id: 'r-outros', name: 'Outras receitas', type: 'income', icon: '💰', ico: 'c_coins', color: '#8A97A0' },
 ];
 
 const ACCOUNT_TYPES = { checking: 'Conta corrente', savings: 'Poupança', investment: 'Investimentos', wallet: 'Carteira' };
@@ -36,9 +36,9 @@ const LIQUID_TYPES = ['checking', 'savings', 'wallet'];
 
 function emptyState() {
   return {
-    version: 1,
-    settings: { theme: 'dark', privacy: false, name: '', onboarded: false },
-    accounts: [{ id: 'a-principal', name: 'Conta principal', type: 'checking', initial: 0, color: '#7c5cff' }],
+    version: 3,
+    settings: { theme: 'light', privacy: false, name: '', onboarded: false, lastSrc: '', lastBackup: '' },
+    accounts: [{ id: 'a-principal', name: 'Conta principal', type: 'checking', initial: 0, color: '#0E9F6E' }],
     cards: [],
     categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
     transactions: [],
@@ -57,7 +57,25 @@ const Store = {
       const raw = localStorage.getItem(STORAGE_KEY);
       this.state = raw ? Object.assign(emptyState(), JSON.parse(raw)) : emptyState();
     } catch { this.state = emptyState(); }
+    this.migrate();
     this.generateRecurring();
+  },
+  /* Atualiza dados antigos para a identidade 2.0 (ícones SVG e cores novas) */
+  migrate() {
+    const st = this.state;
+    st.settings = Object.assign(emptyState().settings, st.settings);
+    if ((st.version || 1) < 3) {
+      for (const c of st.categories) {
+        const d = DEFAULT_CATEGORIES.find(x => x.id === c.id);
+        if (d) { c.ico = d.ico; c.color = d.color; }
+      }
+      const old = ['#7c5cff', '#22d3ee', '#10b981', '#f59e0b', '#f43f5e', '#3b82f6', '#ec4899', '#a3e635', '#f97316', '#14b8a6', '#8b5cf6', '#eab308', '#06b6d4', '#ef4444', '#64748b', '#0f172a'];
+      const swap = col => { const i = old.indexOf(String(col || '').toLowerCase()); return i >= 0 ? PALETTE[i % PALETTE.length] : col; };
+      st.accounts.forEach(a => a.color = swap(a.color));
+      st.cards.forEach(k => k.color = swap(k.color));
+      st.goals.forEach(g => g.color = swap(g.color));
+      st.version = 3;
+    }
   },
   save() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state)); } catch (e) { console.warn(e); }
@@ -197,7 +215,7 @@ const Store = {
   },
 
   /* ---------- Reset / import ---------- */
-  replace(data) { this.state = Object.assign(emptyState(), data); this.generateRecurring(); this.save(); },
+  replace(data) { this.state = Object.assign(emptyState(), data); this.migrate(); this.generateRecurring(); this.save(); },
   reset() { const theme = this.state.settings.theme; this.state = emptyState(); this.state.settings.theme = theme; this.state.settings.onboarded = true; this.save(); },
 };
 
@@ -212,16 +230,17 @@ function buildDemoData() {
 
   const s = emptyState();
   s.settings.onboarded = true;
-  s.settings.theme = Store.state?.settings.theme || 'dark';
+  s.settings.demo = true;
+  s.settings.theme = Store.state?.settings.theme || 'light';
   s.accounts = [
-    { id: 'a-nu', name: 'Conta Digital', type: 'checking', initial: 2400, color: '#7c5cff' },
-    { id: 'a-poup', name: 'Poupança', type: 'savings', initial: 6200, color: '#10b981' },
-    { id: 'a-inv', name: 'Investimentos', type: 'investment', initial: 14500, color: '#3b82f6' },
-    { id: 'a-cart', name: 'Carteira', type: 'wallet', initial: 180, color: '#f59e0b' },
+    { id: 'a-nu', name: 'Conta Digital', type: 'checking', initial: 2400, color: '#0E9F6E' },
+    { id: 'a-poup', name: 'Poupança', type: 'savings', initial: 6200, color: '#2A9D8F' },
+    { id: 'a-inv', name: 'Investimentos', type: 'investment', initial: 14500, color: '#3E7CB1' },
+    { id: 'a-cart', name: 'Carteira', type: 'wallet', initial: 180, color: '#D9941E' },
   ];
   s.cards = [
-    { id: 'k-roxo', name: 'Cartão Platinum', limit: 7000, closeDay: 3, dueDay: 10, color: '#8b5cf6', accountId: 'a-nu' },
-    { id: 'k-black', name: 'Cartão Gold', limit: 4000, closeDay: 25, dueDay: 5, color: '#0f172a', accountId: 'a-nu' },
+    { id: 'k-roxo', name: 'Cartão Platinum', limit: 7000, closeDay: 3, dueDay: 10, color: '#0E9F6E', accountId: 'a-nu' },
+    { id: 'k-black', name: 'Cartão Gold', limit: 4000, closeDay: 25, dueDay: 5, color: '#D9941E', accountId: 'a-nu' },
   ];
   const cur = currentYM();
   const start = addMonths(cur, -5);
@@ -300,9 +319,9 @@ function buildDemoData() {
 
   s.budgets = { 'c-mercado': 1400, 'c-restaurantes': 550, 'c-transporte': 450, 'c-lazer': 400, 'c-compras': 600, 'c-contas': 450, 'c-assinaturas': 90, 'c-saude': 300, 'c-cuidados': 150, 'c-pets': 180 };
   s.goals = [
-    { id: uid(), name: 'Reserva de emergência', icon: '🛡️', color: '#10b981', target: 45000, saved: 21800, deadline: dateInMonth(addMonths(cur, 14), 28), contributions: [] },
-    { id: uid(), name: 'Viagem para o Chile', icon: '✈️', color: '#22d3ee', target: 9000, saved: 3650, deadline: dateInMonth(addMonths(cur, 7), 15), contributions: [] },
-    { id: uid(), name: 'Troca de carro', icon: '🚗', color: '#7c5cff', target: 40000, saved: 6200, deadline: dateInMonth(addMonths(cur, 30), 1), contributions: [] },
+    { id: uid(), name: 'Reserva de emergência', icon: '🛡️', ico: 'c_shield', color: '#0E9F6E', target: 45000, saved: 21800, deadline: dateInMonth(addMonths(cur, 14), 28), contributions: [] },
+    { id: uid(), name: 'Viagem para o Chile', icon: '✈️', ico: 'c_plane', color: '#2B9BC8', target: 9000, saved: 3650, deadline: dateInMonth(addMonths(cur, 7), 15), contributions: [] },
+    { id: uid(), name: 'Troca de carro', icon: '🚗', ico: 'c_car', color: '#5B6CC9', target: 40000, saved: 6200, deadline: dateInMonth(addMonths(cur, 30), 1), contributions: [] },
   ];
   return s;
 }

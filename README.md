@@ -22,16 +22,19 @@ Na primeira abertura, escolha **Explorar com exemplo** (6 meses de dados fictíc
 
 ## Funcionalidades
 
+O Fluxo 2.0 foi pensado primeiro para o celular e organiza o controle em três perguntas: **quanto posso gastar**, **o que vence** e **onde estou estourando**.
+
 | Tela | O que tem |
 |---|---|
-| **Visão geral** | Saldo, receitas, despesas, taxa de poupança, fluxo de caixa de 6 meses, score de saúde financeira (0–100), despesas por categoria, insights automáticos, contas a pagar, orçamentos e metas |
-| **Transações** | Extrato agrupado por dia, busca, filtros, parcelamento, contas pendentes/atrasadas, desfazer exclusão, exportação CSV |
-| **Contas e cartões** | Contas corrente, poupança, investimentos e carteira; cartões com fatura, limite e pagamento; contas fixas lançadas automaticamente todo mês |
-| **Orçamentos** | Limite por categoria, ritmo ideal até o dia de hoje, quanto ainda dá para gastar por dia e sugestão automática pela média de 3 meses |
-| **Metas** | Aporte mensal e semanal necessário, aportes e resgates |
-| **Relatórios** | Evolução de 12 meses, comparativo de categorias, patrimônio, regra 50/30/20 e parcelas futuras do cartão |
-| **Planejamento** | Juros compostos, reserva de emergência, independência financeira (regra dos 4%) e "parcelar ou pagar à vista?" |
-| **Configurações** | Tema claro/escuro, modo privacidade, categorias, backup/restauração (JSON) e importação de extrato (CSV) |
+| **Início** | "Livre para gastar" no mês e por dia (guardando 20% da renda), o que vence nos próximos 7 dias, orçamentos acima do ritmo, panorama do mês, saúde financeira (0–100), para onde foi o dinheiro e análise automática |
+| **Extrato** | Lista por dia ou calendário de vencimentos, filtros rápidos (pendentes, despesas, receitas, cartão), busca, deslizar para pagar ou excluir, exportação CSV |
+| **Planejar** | Orçamentos por categoria com marca do ritmo ideal e sugestão automática; metas com aporte mensal e semanal necessário |
+| **Contas e cartões** | Contas, cartões com a fatura em aberto mais antiga em destaque, próxima fatura, limite e pagamento; contas fixas lançadas sozinhas |
+| **Relatórios** | Evolução mensal, categorias, patrimônio, regra 50/30/20 e parcelas futuras do cartão |
+| **Simuladores** | Juros compostos, reserva de emergência, independência financeira (regra dos 4%) e "parcelar ou pagar à vista?" |
+| **Ajustes** | Tema claro/escuro, privacidade, instalar o app, backup com lembrete, importação de extrato e categorias |
+
+**Lançamento rápido:** botão + no centro da barra inferior → valor → categoria (as mais usadas aparecem primeiro) → salvar. Data em um toque (Hoje/Ontem) e conta ou cartão lembrados do último uso.
 
 ### Como o app analisa os números
 
@@ -41,7 +44,7 @@ Na primeira abertura, escolha **Explorar com exemplo** (6 meses de dados fictíc
 
 ### Atalhos de teclado
 
-`N` nova transação · `/` buscar · `←` `→` mudar o mês · `H` ocultar valores · `1`–`8` trocar de tela · `Esc` fechar janela
+`N` nova transação · `/` buscar · `←` `→` mudar o mês · `H` ocultar valores · `1`–`7` trocar de tela · `Esc` fechar janela
 
 ## Estrutura
 
@@ -52,13 +55,19 @@ js/utils.js         ícones, formatação, datas, toasts
 js/store.js         dados, saldos, cartões, recorrências e dados de exemplo
 js/charts.js        gráficos SVG próprios
 js/analytics.js     score, insights, projeções e regra 50/30/20
-js/views.js         telas
+js/views/           uma tela por arquivo (inicio, extrato, planejar, contas, relatorios, simuladores, ajustes)
 js/forms.js         janelas e formulários
 js/app.js           navegação e atalhos
 manifest.json       configuração do app instalável
 service-worker.js   cache para funcionar offline
 icons/              ícones do app
 ```
+
+## Agentes do projeto (Claude Code)
+
+Em `.claude/agents/`:
+- **consultor-financas-pessoais** — lê um backup do Fluxo e entrega um diagnóstico financeiro com plano de ação.
+- **teste-visual-fluxo** — testa o app no navegador (celular e computador, claro e escuro) e relata problemas.
 
 ## Privacidade
 

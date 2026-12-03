@@ -64,6 +64,33 @@ const Analytics = {
     return { ...m, projExpense, projNet, daily, expIncome, remainingDays, dailyAllowance: Math.max(0, target / remainingDays) };
   },
 
+  /* Livre para gastar no mês: renda prevista − 20% de poupança − despesas já lançadas (inclui fixas, parcelas e cartão) */
+  free(ym) {
+    const p = this.projection(ym);
+    const isCur = ym === currentYM();
+    const income = isCur ? (p.expIncome || p.income) : p.income;
+    const saveTarget = income * 0.2;
+    const budget = income - saveTarget;
+    const free = budget - p.expense;
+    const dim = daysInMonth(ym), day = isCur ? +todayISO().slice(8, 10) : dim;
+    const remainingDays = isCur ? dim - day + 1 : 0;
+    return { income, saveTarget, budget, spent: p.expense, free, perDay: isCur && free > 0 ? free / remainingDays : 0, remainingDays, usedRatio: budget > 0 ? p.expense / budget : 1, dayRatio: day / dim, isCur, proj: p };
+  },
+
+  /* Próximos vencimentos: lançamentos pendentes e faturas em aberto até N dias (inclui atrasados) */
+  upcoming(days = 7) {
+    const today = todayISO(), lim = isoAddDays(today, days);
+    const items = Store.pending().filter(t => t.date <= lim).map(t => ({ kind: 'tx', date: t.date, amount: t.amount, t }));
+    for (const c of Store.state.cards) {
+      for (let i = -3; i <= 1; i++) {
+        const ym = addMonths(currentYM(), i), due = dateInMonth(ym, c.dueDay);
+        const open = round2(Store.invoiceTotal(c.id, ym) - Store.invoicePaid(c.id, ym));
+        if (open > 0 && due <= lim) items.push({ kind: 'invoice', date: due, amount: open, card: c, ym });
+      }
+    }
+    return items.sort((a, b) => a.date.localeCompare(b.date));
+  },
+
   /* Regra 50/30/20 */
   rule(ym) {
     const m = this.month(ym); const base = m.income || 1;
@@ -103,7 +130,7 @@ const Analytics = {
     const cu = this.cardUsage();
     const od = this.overdue().length;
     const parts = [
-      { key: 'Taxa de poupança', max: 25, score: Math.max(0, Math.min(1, sr / 0.2)) * 25, hint: pct(sr) + ' · meta 20%' },
+      { key: 'Poupança (média 3 meses)', max: 25, score: Math.max(0, Math.min(1, sr / 0.2)) * 25, hint: pct(sr) + ' · meta 20%' },
       { key: 'Reserva de emergência', max: 25, score: Math.min(1, res.months / 6) * 25, hint: NUM.format(res.months) + ' meses · meta 6' },
       { key: 'Orçamentos', max: 20, score: bs.length ? (bs.filter(b => b.ratio <= 1).length / bs.length) * 20 : 10, hint: bs.length ? `${bs.filter(b => b.ratio <= 1).length}/${bs.length} dentro do limite` : 'Defina orçamentos' },
       { key: 'Uso do cartão', max: 15, score: cu.limit ? Math.max(0, Math.min(1, (0.9 - cu.ratio) / 0.6)) * 15 : 15, hint: cu.limit ? pct(cu.ratio) + ' do limite' : 'Sem cartões' },
@@ -133,7 +160,7 @@ const Analytics = {
     const spikes = Object.entries(m.byCat).map(([k, v]) => ({ k, v, a: avg[k] || 0 })).filter(x => x.a > 50 && x.v > x.a * 1.2 && x.v - x.a > 80).sort((a, b) => (b.v - b.a) - (a.v - a.a));
     if (spikes[0]) {
       const s = spikes[0]; const c = Store.cat(s.k);
-      out.push({ type: 'warn', icon: 'alert', title: `${c.icon} ${c.name} ${pct(s.v / s.a - 1)} acima da média`, text: `Você gastou ${BRL0.format(s.v)} contra uma média de ${BRL0.format(s.a)} nos últimos 3 meses (+${BRL0.format(s.v - s.a)}).` });
+      out.push({ type: 'warn', icon: 'alert', title: `${c.name} ${pct(s.v / s.a - 1)} acima da média`, text: `Você gastou ${BRL0.format(s.v)} contra uma média de ${BRL0.format(s.a)} nos últimos 3 meses (+${BRL0.format(s.v - s.a)}).` });
     }
     const drops = Object.entries(avg).map(([k, a]) => ({ k, a, v: m.byCat[k] || 0 })).filter(x => x.a > 100 && x.v < x.a * 0.7);
     if (drops[0] && !isCur) {
@@ -180,7 +207,7 @@ const Analytics = {
     // Metas
     Store.state.goals.filter(g => g.saved < g.target && g.deadline).slice(0, 1).forEach(g => {
       const months = Math.max(1, Math.ceil(daysBetween(todayISO(), g.deadline) / 30));
-      out.push({ type: 'info', icon: 'target', title: `${g.icon} ${g.name}: aporte ${BRL0.format((g.target - g.saved) / months)}/mês`, text: `Esse é o valor mensal necessário para chegar a ${BRL0.format(g.target)} até ${shortDate(g.deadline)}/${g.deadline.slice(0, 4)}.` });
+      out.push({ type: 'info', icon: 'target', title: `${g.name}: aporte ${BRL0.format((g.target - g.saved) / months)}/mês`, text: `Esse é o valor mensal necessário para chegar a ${BRL0.format(g.target)} até ${shortDate(g.deadline)}/${g.deadline.slice(0, 4)}.` });
     });
 
     if (!out.length) out.push({ type: 'info', icon: 'sparkles', title: 'Comece registrando suas movimentações', text: 'Quanto mais dados, mais precisas ficam as análises e projeções.' });

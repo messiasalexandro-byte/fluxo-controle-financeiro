@@ -95,3 +95,29 @@ Explicado que, depois de instalado, o app já abre fora do navegador (tela cheia
 - APK gerado pelo serviço do PWABuilder (pacote `io.github.messiasalexandro_byte.fluxo`, versão 1.0.0, Android 7 ou superior). A primeira tentativa falhou porque a versão mínima do Android precisava ser 24.
 - Arquivos guardados **fora do repositório**, na pasta `Fluxo - APK Android` da Área de Trabalho: `Fluxo.apk`, o `.aab` (para a Play Store), a chave de assinatura e as senhas. A chave e as senhas não vão para o GitHub (`.gitignore` atualizado).
 - Criado o repositório `messiasalexandro-byte.github.io` com `.well-known/assetlinks.json`, que prova ao Android que o app e o site são do mesmo dono. Com isso o app abre em tela cheia, sem barra de endereço. Verificação confirmada pela API do Google.
+
+---
+
+## 6. Agentes e Fluxo 2.0
+
+> **Usuário:** Tem algum agente que dê para usar neste projeto?
+
+Dos 12 agentes existentes, serviam bem: programador, ui-ux-designer, arquiteto-informacao e revisor-auditor. Com ajustes: teste-visual e financas.
+
+> **Usuário:** Pode criar, e começa a trabalhar. Quero também investir pesado no que tange ao visual e estrutura do aplicativo.
+> **Usuário:** Lembrando que esse aplicativo é de controle financeiro, então essa é sua finalidade.
+
+Decisões com o usuário: identidade **nova** ("Esmeralda & Tinta", escolhida entre três propostas) e foco no **celular**.
+
+### O que foi feito
+- **Agentes do projeto** em `.claude/agents/`: `consultor-financas-pessoais` e `teste-visual-fluxo`.
+- **Design system novo:** tema claro como padrão, esmeralda para ação/positivo, vermelho para gasto/alerta, âmbar para atenção; fontes Manrope e Inter; ícones SVG próprios nas categorias (no lugar de emojis); novo ícone do app. Dados antigos migram sozinhos.
+- **Estrutura celular-primeiro:** barra inferior com + central e menu "Mais" (antes, Orçamentos e Simuladores não eram acessíveis pelo menu do celular); janelas viram folhas que sobem de baixo e fecham arrastando.
+- **Início em 3 perguntas:** livre para gastar (mês e por dia), o que vence em 7 dias, onde estou estourando.
+- **Lançamento rápido**, **Extrato** com calendário, filtros em chips e deslizar para pagar/excluir, **Planejar** juntando orçamentos e metas, **instalar app** e **lembrete de backup** em Ajustes.
+- Código das telas dividido em `js/views/` (um arquivo por tela).
+
+### Verificação
+- Retrato dos números com os dados de exemplo antes e depois da reforma: **idênticos**.
+- Teste automático em celular e computador, claro e escuro: sem erros de console e sem rolagem horizontal.
+- Revisão independente do agente `ui-ux-designer`: 11 achados, todos corrigidos. Os principais: o cartão de crédito destacava a fatura errada (escondia a fatura fechada a vencer), as médias dos relatórios dividiam por 12 meses mesmo com só 6 de dados, e os gráficos ficavam ilegíveis no celular.

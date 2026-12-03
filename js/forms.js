@@ -3,17 +3,28 @@
    ========================================================= */
 const Modal = {
   onClose: null,
+  lastFocus: null,
   open({ title, body, foot = '', wide = false, onMount }) {
     const m = $('#modal');
-    m.style.width = wide ? 'min(760px, 100%)' : '';
-    m.innerHTML = `<div class="modal-head"><h3>${title}</h3><button class="icon-btn sm" data-close>${icon('x')}</button></div>
+    if (!this.isOpen()) this.lastFocus = document.activeElement;
+    m.classList.toggle('wide', wide);
+    m.setAttribute('aria-label', title.replace(/<[^>]+>/g, ''));
+    m.innerHTML = `<div class="sheet-handle" aria-hidden="true"></div><div class="modal-head"><h3>${title}</h3><button class="icon-btn sm" data-close aria-label="Fechar">${icon('x')}</button></div>
       <div class="modal-body">${body}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ''}`;
+    m.scrollTop = 0;
     $('#modalBackdrop').classList.add('open');
+    document.body.style.overflow = 'hidden';
     m.querySelector('[data-close]').onclick = () => this.close();
     onMount?.(m);
-    setTimeout(() => m.querySelector('[autofocus]')?.focus(), 80);
+    // No celular, não abre o teclado sozinho (exceto no campo de valor do lançamento rápido)
+    const touch = matchMedia('(hover: none)').matches;
+    setTimeout(() => { const f = m.querySelector(touch ? '[data-autofocus-touch]' : '[autofocus],[data-autofocus-touch]'); f?.focus(); }, 120);
   },
-  close() { $('#modalBackdrop').classList.remove('open'); Tip.hide(); this.onClose?.(); this.onClose = null; },
+  close() {
+    $('#modalBackdrop').classList.remove('open'); document.body.style.overflow = '';
+    Tip.hide(); this.onClose?.(); this.onClose = null;
+    try { this.lastFocus?.focus?.({ preventScroll: true }); } catch { }
+  },
   isOpen() { return $('#modalBackdrop').classList.contains('open'); },
   confirm(title, text, ok = 'Confirmar', danger = true, cancel = 'Cancelar') {
     return new Promise(res => {
@@ -30,100 +41,159 @@ const Modal = {
 };
 $('#modalBackdrop').addEventListener('mousedown', e => { if (e.target.id === 'modalBackdrop') Modal.close(); });
 
-const EMOJIS = ['🎯', '🛡️', '✈️', '🚗', '🏠', '💍', '🎓', '💻', '📱', '🏖️', '👶', '🐶', '🎸', '🏋️', '💰', '📈', '🎁', '🛒', '🍽️', '🎬', '🛍️', '💡', '💊', '📚', '🧾', '📺', '💅', '🐾', '📦', '💼', '🏷️', '☕', '⛽', '🎮', '👕', '🧸', '🍺', '🏥', '🚌', '🧹'];
+/* Arrastar a folha para baixo para fechar (celular) */
+(() => {
+  const m = $('#modal'); let y0 = null, dy = 0;
+  m.addEventListener('touchstart', e => {
+    if (!e.target.closest('.modal-head, .sheet-handle') || e.target.closest('button')) return;
+    y0 = e.touches[0].clientY; dy = 0; m.classList.add('dragging');
+  }, { passive: true });
+  m.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    m.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  m.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    m.classList.remove('dragging'); m.style.transform = '';
+    if (dy > 110) Modal.close();
+    y0 = null;
+  });
+})();
+
+/* Ícone escolhido num seletor de ícones */
+function iconGrid(id, current) {
+  return `<div class="icon-grid" id="${id}" role="radiogroup">${CAT_ICON_KEYS.map(k => `<button type="button" role="radio" aria-checked="${k === current}" aria-label="${k.slice(2)}" data-ico="${k}" class="${k === current ? 'active' : ''}">${icon(k)}</button>`).join('')}</div>`;
+}
+function bindIconGrid(root, id, onPick) {
+  $('#' + id, root).onclick = e => { const b = e.target.closest('[data-ico]'); if (!b) return; $$('#' + id + ' button', root).forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-checked', x === b); }); onPick(b.dataset.ico); };
+}
 
 const Forms = {
   sourceOptions(sel, includeCards = true) {
     return `<optgroup label="Contas">${Store.state.accounts.map(a => `<option value="acc:${a.id}" ${sel === 'acc:' + a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>
-      ${includeCards && Store.state.cards.length ? `<optgroup label="Cartões de crédito">${Store.state.cards.map(c => `<option value="card:${c.id}" ${sel === 'card:' + c.id ? 'selected' : ''}>💳 ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}`;
+      ${includeCards && Store.state.cards.length ? `<optgroup label="Cartões de crédito">${Store.state.cards.map(c => `<option value="card:${c.id}" ${sel === 'card:' + c.id ? 'selected' : ''}>Cartão · ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}`;
   },
   accOptions(sel) { return Store.state.accounts.map(a => `<option value="${a.id}" ${sel === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join(''); },
 
-  /* ---------- Transação ---------- */
+  /* Categorias mais usadas nos últimos 90 dias (para o lançamento rápido) */
+  topCats(type, n = 6) {
+    const from = isoAddDays(todayISO(), -90); const cnt = {};
+    Store.state.transactions.forEach(t => { if (t.type === type && t.date >= from && t.categoryId) cnt[t.categoryId] = (cnt[t.categoryId] || 0) + 1; });
+    const cats = Store.cats(type);
+    return [...cats].sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0)).slice(0, n);
+  },
+
+  /* ---------- Transação (lançamento rápido) ---------- */
   transaction(id = null, preset = {}) {
     const t = id ? Store.state.transactions.find(x => x.id === id) : null;
     if (t && t.type === 'cardpay') return this.cardpayView(t);
-    const st = {
-      type: t?.type || preset.type || 'expense',
-      categoryId: t?.categoryId || null,
-    };
-    const defaultSrc = t ? (t.cardId ? 'card:' + t.cardId : 'acc:' + t.accountId) : 'acc:' + (Store.state.accounts[0]?.id || '');
+    const st = { type: t?.type || preset.type || 'expense', categoryId: t?.categoryId || null, showAll: !!t, date: t?.date || preset.date || todayISO() };
+    const lastSrc = Store.state.settings.lastSrc;
+    const validSrc = v => { const [k, i] = (v || '').split(':'); return k === 'card' ? !!Store.card(i) : !!Store.acc(i); };
+    const defaultSrc = t ? (t.cardId ? 'card:' + t.cardId : 'acc:' + t.accountId) : (validSrc(lastSrc) ? lastSrc : 'acc:' + (Store.state.accounts[0]?.id || ''));
+    const recents = [...new Set(Store.state.transactions.slice(-300).reverse().map(x => x.desc))].slice(0, 60);
+
     const body = `
-      <div class="segmented" id="txType">${[['expense', 'Despesa'], ['income', 'Receita'], ['transfer', 'Transferência']].map(([v, l]) => `<button type="button" data-v="${v}" class="${st.type === v ? 'active' : ''}" ${t && t.type !== v ? 'disabled style="opacity:.35"' : ''}>${l}</button>`).join('')}</div>
-      <div class="amount-wrap"><input class="amount-input num" id="txAmount" inputmode="decimal" placeholder="R$ 0,00" value="${t ? BRL.format(t.amount) : ''}" autofocus><div class="hint" id="txHint">Valor</div></div>
+      <div class="segmented" id="txType" role="tablist">${[['expense', 'Despesa'], ['income', 'Receita'], ['transfer', 'Transferência']].map(([v, l]) => `<button type="button" role="tab" data-v="${v}" class="${st.type === v ? 'active' : ''}" ${t && t.type !== v ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+      <div class="amount-wrap"><input class="amount-input" id="txAmount" inputmode="decimal" enterkeyhint="done" placeholder="R$ 0,00" aria-label="Valor" value="${t ? BRL.format(t.amount) : ''}" data-autofocus-touch autofocus><div class="hint" id="txHint"></div></div>
       <div class="form-grid">
-        <div class="field full"><label>Descrição</label><input class="input" id="txDesc" placeholder="Ex.: Mercado, salário, Uber…" value="${esc(t?.desc || '')}" list="descList"><datalist id="descList">${[...new Set(Store.state.transactions.slice(-300).map(x => x.desc))].slice(0, 60).map(d => `<option value="${esc(d)}">`).join('')}</datalist></div>
-        <div class="field full" id="catField"><label>Categoria</label><div class="cat-picker" id="catPicker"></div></div>
-        <div class="field" id="srcField"><label id="srcLabel">Pago com</label><select class="select" id="txSrc"></select></div>
-        <div class="field" id="dstField" style="display:none"><label>Para a conta</label><select class="select" id="txDst">${this.accOptions(t?.toAccountId || Store.state.accounts[1]?.id)}</select></div>
-        <div class="field"><label>Data</label><input class="input" type="date" id="txDate" value="${t?.date || preset.date || todayISO()}"></div>
-        ${!t ? `<div class="field" id="instField"><label>Parcelas</label><select class="select" id="txInst">${Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${i === 0 ? 'À vista' : `${i + 1}x`}</option>`).join('')}</select></div>` : ''}
-        <div class="field full"><label>Observações</label><input class="input" id="txNotes" placeholder="Opcional" value="${esc(t?.notes || '')}"></div>
-        <div class="full" style="display:flex;gap:22px;flex-wrap:wrap">
-          <label class="switch" id="paidSwitch"><input type="checkbox" id="txPaid" ${t?.paid === false ? '' : 'checked'}><span class="tg"></span><span id="paidLbl">Pago</span></label>
-          ${!t ? `<label class="switch" id="recSwitch"><input type="checkbox" id="txRec"><span class="tg"></span>Repetir todo mês (fixa)</label>` : ''}
+        <div class="field full" id="catField"><span class="lbl">Categoria</span><div class="cat-chips" id="catPicker"></div></div>
+        <div class="field full"><label for="txDesc">Descrição</label><input class="input" id="txDesc" placeholder="Ex.: Mercado, salário, Uber" value="${esc(t?.desc || '')}" list="descList" autocomplete="off"><datalist id="descList">${recents.map(d => `<option value="${esc(d)}">`).join('')}</datalist></div>
+        <div class="field full"><span class="lbl">Data</span><div class="date-chips" id="dateChips">
+          <button type="button" class="fchip" data-d="0">Hoje</button><button type="button" class="fchip" data-d="-1">Ontem</button>
+          <input class="input" type="date" id="txDate" value="${st.date}" aria-label="Outra data"></div></div>
+        <div class="field" id="srcField"><label for="txSrc" id="srcLabel">Pago com</label><select class="select" id="txSrc"></select></div>
+        <div class="field" id="dstField" hidden><label for="txDst">Para a conta</label><select class="select" id="txDst">${this.accOptions(t?.toAccountId || Store.state.accounts[1]?.id)}</select></div>
+      </div>
+      <details class="more-opts" ${t && (t.notes || t.paid === false) ? 'open' : ''}><summary>${icon('right')}Mais opções</summary>
+        <div class="form-grid">
+          <label class="switch full" id="paidSwitch"><input type="checkbox" id="txPaid" ${t?.paid === false ? '' : 'checked'}><span class="tg"></span><span id="paidLbl">Já foi pago</span></label>
+          ${!t ? `<div class="field" id="instField"><label for="txInst">Parcelar</label><select class="select" id="txInst">${Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${i === 0 ? 'À vista' : `${i + 1}x`}</option>`).join('')}</select></div>
+          <label class="switch" id="recSwitch"><input type="checkbox" id="txRec"><span class="tg"></span>Repetir todo mês (conta fixa)</label>` : ''}
+          <div class="field full"><label for="txNotes">Observação</label><input class="input" id="txNotes" placeholder="Opcional" value="${esc(t?.notes || '')}"></div>
+          ${t?.installment ? `<div class="full card-sub">Parcela ${t.installment.n} de ${t.installment.total}. A alteração vale só para esta parcela.</div>` : ''}
+          ${t?.recurringId ? `<div class="full card-sub">Lançamento de uma conta fixa. Para mudar todos os meses, edite em Contas → Contas fixas.</div>` : ''}
         </div>
-        ${t?.installment ? `<div class="full card-sub">Parcela ${t.installment.n} de ${t.installment.total}. Alterações afetam apenas esta parcela.</div>` : ''}
-        ${t?.recurringId ? `<div class="full card-sub">Lançamento gerado por uma conta fixa. Para mudar todos os meses, edite em Contas → Fixas.</div>` : ''}
-      </div>`;
-    const foot = `${t ? `<button class="btn btn-danger" id="txDel">${icon('trash')}Excluir</button>` : ''}<span class="spacer"></span><button class="btn" data-close2>Cancelar</button><button class="btn btn-primary" id="txSave">${icon('check')}${t ? 'Salvar' : 'Adicionar'}</button>`;
+      </details>`;
+    const foot = t
+      ? `<button class="btn btn-danger icon-only" id="txDel" aria-label="Excluir">${icon('trash')}</button><span class="spacer"></span><button class="btn btn-primary" id="txSave">${icon('check')}Salvar</button>`
+      : `<button class="btn" id="txAgain">Salvar e lançar outra</button><span class="spacer"></span><button class="btn btn-primary" id="txSave">${icon('check')}Salvar</button>`;
 
     Modal.open({
-      title: t ? 'Editar transação' : 'Nova transação', body, foot,
+      title: t ? 'Editar lançamento' : 'Novo lançamento', body, foot,
       onMount: m => {
+        const renderCats = () => {
+          const all = Store.cats(st.type === 'income' ? 'income' : 'expense');
+          if (st.categoryId && !all.find(c => c.id === st.categoryId)) st.categoryId = null;
+          let list = st.showAll ? all : this.topCats(st.type === 'income' ? 'income' : 'expense', 6);
+          if (st.categoryId && !list.find(c => c.id === st.categoryId)) list = [Store.cat(st.categoryId), ...list.slice(0, 5)];
+          $('#catPicker', m).innerHTML = list.map(c => `<button type="button" class="cat-chip ${c.id === st.categoryId ? 'active' : ''}" data-cat="${c.id}" aria-pressed="${c.id === st.categoryId}">${UI.catIco(c)}${esc(c.name)}</button>`).join('')
+            + (st.showAll ? '' : `<button type="button" class="cat-chip more" data-allcats>Todas (${all.length})</button>`);
+        };
+        const renderDate = () => {
+          const v = $('#txDate', m).value;
+          $$('#dateChips .fchip', m).forEach(b => b.classList.toggle('active', v === isoAddDays(todayISO(), +b.dataset.d)));
+        };
         const renderType = () => {
           $$('#txType button', m).forEach(b => b.classList.toggle('active', b.dataset.v === st.type));
           const isT = st.type === 'transfer';
-          $('#catField', m).style.display = isT ? 'none' : '';
-          $('#dstField', m).style.display = isT ? '' : 'none';
+          $('#catField', m).hidden = isT;
+          $('#dstField', m).hidden = !isT;
           $('#srcLabel', m).textContent = st.type === 'expense' ? 'Pago com' : st.type === 'income' ? 'Recebido em' : 'Da conta';
           const cur = $('#txSrc', m).value || defaultSrc;
           $('#txSrc', m).innerHTML = this.sourceOptions(cur, st.type === 'expense');
           if (!$('#txSrc', m).value) $('#txSrc', m).selectedIndex = 0;
-          $('#paidLbl', m).textContent = st.type === 'income' ? 'Recebido' : st.type === 'transfer' ? 'Efetivada' : 'Pago';
-          $('#txAmount', m).style.color = st.type === 'expense' ? 'var(--neg)' : st.type === 'income' ? 'var(--pos)' : 'var(--info)';
-          if ($('#instField', m)) $('#instField', m).style.display = st.type === 'expense' ? '' : 'none';
-          const cats = Store.cats(st.type === 'income' ? 'income' : 'expense');
-          if (!cats.find(c => c.id === st.categoryId)) st.categoryId = null;
-          $('#catPicker', m).innerHTML = cats.map(c => `<button type="button" class="cat-opt ${c.id === st.categoryId ? 'active' : ''}" data-cat="${c.id}"><span class="e">${c.icon}</span>${esc(c.name)}</button>`).join('');
-          renderSrc();
+          $('#paidLbl', m).textContent = st.type === 'income' ? 'Já foi recebido' : st.type === 'transfer' ? 'Já foi feita' : 'Já foi pago';
+          $('#txAmount', m).style.color = st.type === 'expense' ? 'var(--red)' : st.type === 'income' ? 'var(--pos)' : 'var(--blue)';
+          if ($('#instField', m)) $('#instField', m).hidden = st.type !== 'expense';
+          renderCats(); renderSrc();
         };
         const renderSrc = () => {
           const isCard = $('#txSrc', m).value.startsWith('card:');
-          $('#paidSwitch', m).style.display = isCard ? 'none' : '';
+          $('#paidSwitch', m).hidden = isCard;
           updateHint();
         };
         const updateHint = () => {
           const v = parseMoney($('#txAmount', m).value); const n = +($('#txInst', m)?.value || 1);
-          $('#txHint', m).textContent = n > 1 && v ? `${n}x de ${BRL.format(v / n)}` : st.type === 'expense' ? 'Valor da despesa' : st.type === 'income' ? 'Valor da receita' : 'Valor a transferir';
+          const src = $('#txSrc', m).value;
+          let h = n > 1 && v ? `${n}x de ${BRL.format(v / n)}` : '';
+          if (!h && st.type === 'expense' && src.startsWith('card:')) { const c = Store.card(src.slice(5)); if (c) h = `Entra na fatura de ${ymLabel(Store.invoiceYM(c, $('#txDate', m).value || todayISO()))}`; }
+          $('#txHint', m).textContent = h;
         };
         $('#txType', m).onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; st.type = b.dataset.v; renderType(); };
-        $('#catPicker', m).onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; st.categoryId = b.dataset.cat; $$('.cat-opt', m).forEach(x => x.classList.toggle('active', x === b)); };
+        $('#catPicker', m).onclick = e => {
+          if (e.target.closest('[data-allcats]')) { st.showAll = true; renderCats(); return; }
+          const b = e.target.closest('[data-cat]'); if (!b) return;
+          st.categoryId = b.dataset.cat;
+          $$('.cat-chip', m).forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
+        };
+        $('#dateChips', m).onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; $('#txDate', m).value = isoAddDays(todayISO(), +b.dataset.d); renderDate(); updateHint(); };
+        $('#txDate', m).addEventListener('change', e => {
+          renderDate(); updateHint();
+          if (!t && e.target.value > todayISO() && !$('#txSrc', m).value.startsWith('card:')) $('#txPaid', m).checked = false;
+        });
         $('#txSrc', m).onchange = renderSrc;
         $('#txInst', m)?.addEventListener('change', updateHint);
         $('#txAmount', m).addEventListener('input', updateHint);
         $('#txAmount', m).addEventListener('blur', e => { const v = parseMoney(e.target.value); if (v) e.target.value = BRL.format(v); });
         $('#txAmount', m).addEventListener('focus', e => { const v = parseMoney(e.target.value); e.target.value = v ? String(v).replace('.', ',') : ''; });
-        // Autocompletar categoria a partir de descrições anteriores
+        // Sugere a categoria pela descrição (histórico ou palavras-chave)
         $('#txDesc', m).addEventListener('change', e => {
-          if (st.categoryId) return;
+          if (st.categoryId || st.type === 'transfer') return;
           const prev = [...Store.state.transactions].reverse().find(x => x.desc?.toLowerCase() === e.target.value.toLowerCase() && x.type === st.type);
           const guess = prev?.categoryId || guessCategory(e.target.value, st.type);
-          if (guess) { st.categoryId = guess; renderType(); }
+          if (guess) { st.categoryId = guess; renderCats(); }
         });
-        $('#txDate', m).addEventListener('change', e => { if (!t && e.target.value > todayISO() && !$('#txSrc', m).value.startsWith('card:')) $('#txPaid', m).checked = false; });
-        m.querySelector('[data-close2]').onclick = () => Modal.close();
-        renderType();
-        if (t) $('#txSrc', m).value = defaultSrc;
-        renderSrc();
+        renderType(); renderDate();
+        if (t) { $('#txSrc', m).value = defaultSrc; renderSrc(); }
 
-        $('#txSave', m).onclick = () => {
+        const save = again => {
           const amount = parseMoney($('#txAmount', m).value);
-          if (!amount || amount <= 0) { shake($('#txAmount', m)); return toast('Informe um valor válido', { icon: 'alert' }); }
+          if (!amount || amount <= 0) { shake($('#txAmount', m)); return toast('Digite o valor', { icon: 'alert' }); }
           if (st.type !== 'transfer' && !st.categoryId) { shake($('#catPicker', m)); return toast('Escolha uma categoria', { icon: 'alert' }); }
           const src = $('#txSrc', m).value; const [kind, sid] = src.split(':');
-          const isCard = kind === 'card';
-          const card = isCard ? Store.card(sid) : null;
+          const isCard = kind === 'card'; const card = isCard ? Store.card(sid) : null;
           const data = {
             type: st.type, amount, date: $('#txDate', m).value || todayISO(),
             desc: $('#txDesc', m).value.trim() || (st.type === 'transfer' ? 'Transferência' : Store.cat(st.categoryId).name),
@@ -135,25 +205,29 @@ const Forms = {
             notes: $('#txNotes', m).value.trim(),
           };
           if (data.type === 'transfer' && data.accountId === data.toAccountId) return toast('Escolha contas diferentes', { icon: 'alert' });
-          if (t) { Store.updateTx(t.id, data); toast('Transação atualizada'); }
+          if (st.type === 'expense') Store.state.settings.lastSrc = src;
+          if (t) { Store.updateTx(t.id, data); toast('Lançamento atualizado'); }
           else if ($('#txRec', m)?.checked) {
             Store.addRecurring({ desc: data.desc, amount, type: data.type === 'income' ? 'income' : 'expense', categoryId: data.categoryId, accountId: data.accountId, cardId: data.cardId, day: +data.date.slice(8, 10), startYM: ymOf(data.date), autoPay: data.type === 'income' });
-            toast('Conta fixa criada — será lançada todo mês');
+            toast('Conta fixa criada: será lançada todo mês');
           } else {
             const n = +($('#txInst', m)?.value || 1);
             const created = Store.addTx(data, data.type === 'expense' ? n : 1);
-            if (n > 1) created.forEach(c => c.desc = `${data.desc} (${c.installment.n}/${n})`), Store.save();
-            toast(n > 1 ? `Compra parcelada em ${n}x adicionada` : 'Transação adicionada');
+            if (n > 1) { created.forEach(c => c.desc = `${data.desc} (${c.installment.n}/${n})`); Store.save(); }
+            toast(n > 1 ? `Compra em ${n}x lançada` : `${st.type === 'income' ? 'Receita' : st.type === 'transfer' ? 'Transferência' : 'Despesa'} de ${BRL.format(amount)} lançada`);
             checkBudgetAlert(data);
           }
-          Modal.close();
+          if (again && !t) this.transaction(null, { type: st.type, date: data.date });
+          else Modal.close();
         };
+        $('#txSave', m).onclick = () => save(false);
+        $('#txAgain', m)?.addEventListener('click', () => save(true));
         if (t) $('#txDel', m).onclick = async () => {
           let whole = false;
           if (t.installment) whole = await Modal.confirm('Excluir parcelas', `Excluir também as parcelas seguintes de "${esc(t.desc)}"?`, 'Esta e as próximas', true, 'Só esta');
           const removed = Store.deleteTx(t.id, whole);
           Modal.close();
-          toast(`${removed.length > 1 ? removed.length + ' lançamentos excluídos' : 'Transação excluída'}`, { icon: 'trash', action: 'Desfazer', onAction: () => { Store.restoreTx(removed); toast('Restaurado'); } });
+          toast(removed.length > 1 ? `${removed.length} lançamentos excluídos` : 'Lançamento excluído', { icon: 'trash', action: 'Desfazer', onAction: () => { Store.restoreTx(removed); toast('Restaurado'); } });
         };
       },
     });
@@ -187,7 +261,7 @@ const Forms = {
         ${a ? `<div class="field full"><label>Ajustar saldo atual para (opcional)</label><input class="input" id="aAdjust" inputmode="decimal" placeholder="Saldo atual: ${BRL.format(Store.accountBalance(a.id, todayISO()))}"></div>` : ''}
         <div class="field full"><label>Cor</label><div class="swatches" id="aColors">${PALETTE.map(c => `<div class="swatch ${c === color ? 'active' : ''}" data-c="${c}" style="background:${c}"></div>`).join('')}</div></div>
       </div>`,
-      foot: `${a ? `<button class="btn btn-danger" id="aDel">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="aSave">${icon('check')}Salvar</button>`,
+      foot: `${a ? `<button class="btn btn-danger icon-only" id="aDel" aria-label="Excluir">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="aSave">${icon('check')}Salvar</button>`,
       onMount: m => {
         m.querySelector('[data-c]').onclick = () => Modal.close();
         $('#aColors', m).onclick = e => { const s = e.target.closest('.swatch'); if (!s) return; color = s.dataset.c; $$('.swatch', m).forEach(x => x.classList.toggle('active', x === s)); };
@@ -215,7 +289,7 @@ const Forms = {
   /* ---------- Cartão ---------- */
   card(id = null) {
     const c = id ? Store.card(id) : null;
-    const colors = ['#8b5cf6', '#0f172a', '#f43f5e', '#f97316', '#10b981', '#3b82f6', '#ec4899', '#eab308'];
+    const colors = ['#0E9F6E', '#3E7CB1', '#D9941E', '#CF6A9F', '#5B6CC9', '#C8553D', '#2A9D8F', '#6E7D77'];
     let color = c?.color || colors[Store.state.cards.length % colors.length];
     Modal.open({
       title: c ? 'Editar cartão' : 'Novo cartão de crédito',
@@ -228,7 +302,7 @@ const Forms = {
         <div class="field full"><label>Cor</label><div class="swatches" id="kColors">${colors.map(x => `<div class="swatch ${x === color ? 'active' : ''}" data-c="${x}" style="background:${x}"></div>`).join('')}</div></div>
         <div class="full card-sub">💡 Compras feitas após o fechamento entram na fatura seguinte. O melhor dia de compra é logo após o fechamento.</div>
       </div>`,
-      foot: `${c ? `<button class="btn btn-danger" id="kDel">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="kSave">${icon('check')}Salvar</button>`,
+      foot: `${c ? `<button class="btn btn-danger icon-only" id="kDel" aria-label="Excluir">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="kSave">${icon('check')}Salvar</button>`,
       onMount: m => {
         m.querySelector('[data-c]').onclick = () => Modal.close();
         $('#kColors', m).onclick = e => { const s = e.target.closest('.swatch'); if (!s) return; color = s.dataset.c; $$('.swatch', m).forEach(x => x.classList.toggle('active', x === s)); };
@@ -261,12 +335,12 @@ const Forms = {
       title: `Fatura · ${esc(c.name)}`, wide: true,
       body: `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
           <button class="icon-btn sm" id="invPrev">${icon('left')}</button><b style="text-transform:capitalize">${ymLabel(ym)}</b><button class="icon-btn sm" id="invNext">${icon('right')}</button></div>
-        <div class="grid g-3" style="gap:10px;margin-bottom:14px">
-          <div class="calc-result" style="padding:12px"><div class="card-sub">Total da fatura</div><b class="num money" style="font-size:19px">${BRL.format(total)}</b></div>
-          <div class="calc-result" style="padding:12px"><div class="card-sub">Pago</div><b class="num pos money" style="font-size:19px">${BRL.format(paid)}</b></div>
-          <div class="calc-result" style="padding:12px"><div class="card-sub">Vencimento</div><b style="font-size:19px">${shortDate(due)}</b> ${total - paid <= 0 && total > 0 ? '<span class="chip pos">paga</span>' : due < todayISO() && total - paid > 0 ? '<span class="chip neg">vencida</span>' : ''}</div>
+        <div class="summary-strip">
+          <div><span>Total</span><b class="money">${BRL.format(total)}</b></div>
+          <div><span>Pago</span><b class="money ${paid > 0 ? 'pos' : ''}">${BRL.format(paid)}</b></div>
+          <div><span>Vence</span><b>${shortDate(due)}</b> ${total - paid <= 0 && total > 0 ? '<span class="chip pos">paga</span>' : due < todayISO() && total - paid > 0 ? '<span class="chip neg">vencida</span>' : ''}</div>
         </div>
-        ${Object.keys(byCat).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="tag">${Store.cat(k).icon} ${esc(Store.cat(k).name)} · <span class="money">${BRL0.format(v)}</span></span>`).join('')}</div>` : ''}
+        ${Object.keys(byCat).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="tag">${esc(Store.cat(k).name)} · <span class="money">${BRL0.format(v)}</span></span>`).join('')}</div>` : ''}
         <div class="list">${items.length ? items.map(t => UI.txRow(t, { showDate: true })).join('') : UI.empty('card', 'Fatura vazia', 'Nenhuma compra nesta fatura.')}</div>`,
       foot: `<span class="spacer"></span><button class="btn" data-c>Fechar</button>${total - paid > 0 ? `<button class="btn btn-primary" id="invPay">Pagar ${BRL.format(total - paid)}</button>` : ''}`,
       onMount: m => {
@@ -299,7 +373,7 @@ const Forms = {
   /* ---------- Meta ---------- */
   goal(id = null) {
     const g = id ? Store.goal(id) : null;
-    let ic = g?.icon || '🎯', color = g?.color || PALETTE[Store.state.goals.length % PALETTE.length];
+    let ic = g?.ico || 'c_target', color = g?.color || PALETTE[Store.state.goals.length % PALETTE.length];
     Modal.open({
       title: g ? 'Editar meta' : 'Nova meta',
       body: `<div class="form-grid">
@@ -308,10 +382,10 @@ const Forms = {
         <div class="field"><label>Já guardado</label><input class="input" id="gSaved" inputmode="decimal" value="${g ? String(g.saved).replace('.', ',') : ''}" placeholder="0,00"></div>
         <div class="field full"><label>Prazo</label><input class="input" type="date" id="gDate" value="${g?.deadline || dateInMonth(addMonths(currentYM(), 12), 1)}"></div>
         <div class="full calc-result" id="gCalc" style="padding:12px 14px"></div>
-        <div class="field full"><label>Ícone</label><div class="emoji-grid" id="gIcons">${EMOJIS.slice(0, 20).map(e => `<button type="button" class="${e === ic ? 'active' : ''}">${e}</button>`).join('')}</div></div>
+        <div class="field full"><span class="lbl">Ícone</span>${iconGrid('gIcons', ic)}</div>
         <div class="field full"><label>Cor</label><div class="swatches" id="gColors">${PALETTE.map(c => `<div class="swatch ${c === color ? 'active' : ''}" data-c="${c}" style="background:${c}"></div>`).join('')}</div></div>
       </div>`,
-      foot: `${g ? `<button class="btn btn-danger" id="gDel">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="gSave">${icon('check')}Salvar</button>`,
+      foot: `${g ? `<button class="btn btn-danger icon-only" id="gDel" aria-label="Excluir">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="gSave">${icon('check')}Salvar</button>`,
       onMount: m => {
         m.querySelector('[data-c]').onclick = () => Modal.close();
         const calc = () => {
@@ -321,12 +395,12 @@ const Forms = {
           $('#gCalc', m).innerHTML = `<span class="card-sub">Para chegar lá você precisa guardar</span><div><b class="num" style="font-size:20px">${BRL.format(Math.max(0, t - s) / months)}</b> <span class="muted">por mês durante ${months} meses</span></div>`;
         };
         ['gTarget', 'gSaved', 'gDate'].forEach(i => $('#' + i, m).addEventListener('input', calc)); calc();
-        $('#gIcons', m).onclick = e => { const b = e.target.closest('button'); if (!b) return; ic = b.textContent; $$('#gIcons button', m).forEach(x => x.classList.toggle('active', x === b)); };
+        bindIconGrid(m, 'gIcons', k => ic = k);
         $('#gColors', m).onclick = e => { const s = e.target.closest('.swatch'); if (!s) return; color = s.dataset.c; $$('#gColors .swatch', m).forEach(x => x.classList.toggle('active', x === s)); };
         $('#gSave', m).onclick = () => {
           const name = $('#gName', m).value.trim(); const target = parseMoney($('#gTarget', m).value);
           if (!name) return shake($('#gName', m)); if (!target) return shake($('#gTarget', m));
-          const data = { name, target, saved: parseMoney($('#gSaved', m).value), deadline: $('#gDate', m).value, icon: ic, color };
+          const data = { name, target, saved: parseMoney($('#gSaved', m).value), deadline: $('#gDate', m).value, ico: ic, color };
           if (g) Object.assign(g, data); else Store.state.goals.push({ id: uid(), contributions: [], ...data });
           Store.save(); Modal.close(); toast(g ? 'Meta atualizada' : 'Meta criada 🎯');
         };
@@ -369,7 +443,7 @@ const Forms = {
     Modal.open({
       title: cur ? 'Editar orçamento' : 'Definir orçamento',
       body: `<div class="form-grid">
-        <div class="field full"><label>Categoria</label><select class="select" id="bCat">${cats.map(c => `<option value="${c.id}" ${c.id === catId ? 'selected' : ''}>${c.icon} ${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field full"><label>Categoria</label><select class="select" id="bCat">${cats.map(c => `<option value="${c.id}" ${c.id === catId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
         <div class="field full"><label>Limite mensal</label><input class="input" id="bLim" inputmode="decimal" value="${cur ? String(cur).replace('.', ',') : ''}" placeholder="0,00" autofocus></div>
         <div class="full calc-result" id="bInfo" style="padding:12px 14px"></div>
       </div>`,
@@ -399,12 +473,12 @@ const Forms = {
         <div class="field"><label>Conta / cartão</label><select class="select" id="rSrc"></select></div>
         ${r ? `<label class="switch full"><input type="checkbox" id="rAct" ${r.active ? 'checked' : ''}><span class="tg"></span>Ativa (gera lançamentos nos próximos meses)</label>` : `<div class="field full"><label>Começar em</label><input class="input" type="month" id="rStart" value="${currentYM()}"></div>`}
       </div>`,
-      foot: `${r ? `<button class="btn btn-danger" id="rDel">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="rSave">${icon('check')}Salvar</button>`,
+      foot: `${r ? `<button class="btn btn-danger icon-only" id="rDel" aria-label="Excluir">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="rSave">${icon('check')}Salvar</button>`,
       onMount: m => {
         m.querySelector('[data-c]').onclick = () => Modal.close();
         const render = () => {
           $$('#rType button', m).forEach(b => b.classList.toggle('active', b.dataset.v === type));
-          $('#rCat', m).innerHTML = Store.cats(type).map(c => `<option value="${c.id}" ${c.id === r?.categoryId ? 'selected' : ''}>${c.icon} ${esc(c.name)}</option>`).join('');
+          $('#rCat', m).innerHTML = Store.cats(type).map(c => `<option value="${c.id}" ${c.id === r?.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
           $('#rSrc', m).innerHTML = this.sourceOptions(r ? (r.cardId ? 'card:' + r.cardId : 'acc:' + r.accountId) : '', type === 'expense');
         };
         $('#rType', m).onclick = e => { const b = e.target.closest('button'); if (!b) return; type = b.dataset.v; render(); };
@@ -435,24 +509,24 @@ const Forms = {
   /* ---------- Categoria ---------- */
   category(id = null) {
     const c = id ? Store.state.categories.find(x => x.id === id) : null;
-    let ic = c?.icon || '📦', color = c?.color || PALETTE[Store.state.categories.length % PALETTE.length];
+    let ic = c?.ico || 'c_box', color = c?.color || PALETTE[Store.state.categories.length % PALETTE.length];
     Modal.open({
       title: c ? 'Editar categoria' : 'Nova categoria',
       body: `<div class="form-grid">
         <div class="field full"><label>Nome</label><input class="input" id="ctName" value="${esc(c?.name || '')}" autofocus></div>
         <div class="field"><label>Tipo</label><select class="select" id="ctType" ${c ? 'disabled' : ''}><option value="expense" ${c?.type === 'expense' ? 'selected' : ''}>Despesa</option><option value="income" ${c?.type === 'income' ? 'selected' : ''}>Receita</option></select></div>
         <div class="field"><label>Classificação (50/30/20)</label><select class="select" id="ctGroup"><option value="need" ${c?.group === 'need' ? 'selected' : ''}>Necessidade</option><option value="want" ${c?.group === 'want' ? 'selected' : ''}>Desejo</option></select></div>
-        <div class="field full"><label>Ícone</label><div class="emoji-grid" id="ctIcons">${EMOJIS.map(e => `<button type="button" class="${e === ic ? 'active' : ''}">${e}</button>`).join('')}</div></div>
+        <div class="field full"><span class="lbl">Ícone</span>${iconGrid('ctIcons', ic)}</div>
         <div class="field full"><label>Cor</label><div class="swatches" id="ctColors">${PALETTE.map(x => `<div class="swatch ${x === color ? 'active' : ''}" data-c="${x}" style="background:${x}"></div>`).join('')}</div></div>
       </div>`,
-      foot: `${c ? `<button class="btn btn-danger" id="ctDel">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="ctSave">${icon('check')}Salvar</button>`,
+      foot: `${c ? `<button class="btn btn-danger icon-only" id="ctDel" aria-label="Excluir">${icon('trash')}</button>` : ''}<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="ctSave">${icon('check')}Salvar</button>`,
       onMount: m => {
         m.querySelector('[data-c]').onclick = () => Modal.close();
-        $('#ctIcons', m).onclick = e => { const b = e.target.closest('button'); if (!b) return; ic = b.textContent; $$('#ctIcons button', m).forEach(x => x.classList.toggle('active', x === b)); };
+        bindIconGrid(m, 'ctIcons', k => ic = k);
         $('#ctColors', m).onclick = e => { const s = e.target.closest('.swatch'); if (!s) return; color = s.dataset.c; $$('#ctColors .swatch', m).forEach(x => x.classList.toggle('active', x === s)); };
         $('#ctSave', m).onclick = () => {
           const name = $('#ctName', m).value.trim(); if (!name) return shake($('#ctName', m));
-          const data = { name, icon: ic, color, group: $('#ctGroup', m).value };
+          const data = { name, ico: ic, color, group: $('#ctGroup', m).value };
           if (c) Object.assign(c, data); else Store.state.categories.push({ id: uid(), type: $('#ctType', m).value, ...data });
           Store.save(); Modal.close(); toast('Categoria salva');
         };
@@ -480,7 +554,7 @@ const Forms = {
       body: `<p class="muted" style="margin-top:0">Encontrei <b>${rows.length}</b> lançamentos. As categorias foram sugeridas automaticamente pela descrição.</p>
         <div class="field" style="margin-bottom:12px"><label>Importar para a conta</label><select class="select" id="icAcc">${this.sourceOptions('', true)}</select></div>
         <div class="table-wrap" style="max-height:300px;overflow:auto"><table class="table"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="r">Valor</th></tr></thead><tbody>
-        ${rows.slice(0, 200).map(r => `<tr><td>${shortDate(r.date)}</td><td>${esc(r.desc)}</td><td>${Store.cat(r.categoryId).icon} ${esc(Store.cat(r.categoryId).name)}</td><td class="r num ${r.type === 'income' ? 'pos' : ''}">${r.type === 'income' ? '+' : '−'} ${BRL.format(r.amount)}</td></tr>`).join('')}
+        ${rows.slice(0, 200).map(r => `<tr><td>${shortDate(r.date)}</td><td>${esc(r.desc)}</td><td>${esc(Store.cat(r.categoryId).name)}</td><td class="r num ${r.type === 'income' ? 'pos' : ''}">${r.type === 'income' ? '+' : '−'} ${BRL.format(r.amount)}</td></tr>`).join('')}
         </tbody></table></div>`,
       foot: `<span class="spacer"></span><button class="btn" data-c>Cancelar</button><button class="btn btn-primary" id="icOk">${icon('upload')}Importar ${rows.length}</button>`,
       onMount: m => {
@@ -556,7 +630,7 @@ function checkBudgetAlert(tx) {
   else if (r > .8) setTimeout(() => toast(`Atenção: ${pct(r)} do orçamento de ${c.name} usado`, { icon: 'bell', duration: 4500 }), 600);
 }
 function confetti() {
-  const colors = ['#7c5cff', '#22d3ee', '#10b981', '#f59e0b', '#f43f5e', '#ec4899'];
+  const colors = ['#0E9F6E', '#2BD39A', '#E9A23B', '#3E7CB1', '#CF6A9F', '#0F1A17'];
   for (let i = 0; i < 90; i++) {
     const p = document.createElement('div');
     const size = 6 + Math.random() * 7;

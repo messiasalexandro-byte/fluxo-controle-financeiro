@@ -17,7 +17,9 @@ const Charts = {
   },
 
   /* Barras agrupadas */
-  bars({ labels, series, height = 250, width = 640, highlight = -1 }) {
+  w() { return innerWidth < 600 ? Math.max(300, Math.min(420, innerWidth - 48)) : 640; },
+  bars({ labels, series, height, width = Charts.w(), highlight = -1 }) {
+    height = height || (width < 600 ? 210 : 250);
     const pad = { l: 44, r: 8, t: 12, b: 28 };
     const W = width - pad.l - pad.r, H = height - pad.t - pad.b;
     const max = this.niceMax(Math.max(1, ...series.flatMap(s => s.values)));
@@ -29,13 +31,13 @@ const Charts = {
       svg += `<text x="${pad.l - 8}" y="${y + 4}" text-anchor="end">${this.axisFmt((max * i) / 4)}</text>`;
     }
     labels.forEach((l, i) => {
-      svg += `<text x="${pad.l + gw * i + gw / 2}" y="${height - 8}" text-anchor="middle" style="${i === highlight ? 'fill:var(--text);font-weight:700' : ''}">${l}</text>`;
+      svg += `<text x="${pad.l + gw * i + gw / 2}" y="${height - 8}" text-anchor="middle" style="${i === highlight ? 'fill:var(--ink);font-weight:700' : ''}">${l}</text>`;
     });
     svg += `</g>`;
     labels.forEach((l, i) => {
       const groupW = series.length * bw + (series.length - 1) * gap;
       let x = pad.l + gw * i + (gw - groupW) / 2;
-      if (i === highlight) svg += `<rect x="${pad.l + gw * i + 4}" y="${pad.t}" width="${gw - 8}" height="${H}" rx="10" fill="var(--accent-bg)"/>`;
+      if (i === highlight) svg += `<rect x="${pad.l + gw * i + 4}" y="${pad.t}" width="${gw - 8}" height="${H}" rx="10" fill="var(--surface-2)"/>`;
       series.forEach((s, si) => {
         const v = s.values[i] || 0; const h = Math.max(v > 0 ? 3 : 0, (v / max) * H);
         const tip = `<b>${esc(l)}</b> · ${esc(s.name)}<br>${BRL.format(v)}`;
@@ -47,7 +49,8 @@ const Charts = {
   },
 
   /* Linha / área */
-  line({ labels, series, height = 240, width = 640, area = true, zero = false }) {
+  line({ labels, series, height, width = Charts.w(), area = true, zero = false }) {
+    height = height || (width < 600 ? 210 : 240);
     const pad = { l: 48, r: 12, t: 14, b: 28 };
     const W = width - pad.l - pad.r, H = height - pad.t - pad.b;
     const all = series.flatMap(s => s.values);
@@ -59,7 +62,7 @@ const Charts = {
     const Y = v => pad.t + H - ((v - min) / (max - min)) * H;
     let svg = `<svg viewBox="0 0 ${width} ${height}"><defs>`;
     series.forEach((s, si) => {
-      svg += `<linearGradient id="lg${si}${s.color.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".35"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
+      svg += `<linearGradient id="lg${si}${s.color.replace(/[^a-z0-9]/gi, "")}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".35"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
     });
     svg += `</defs><g class="axis">`;
     for (let i = 0; i <= 4; i++) {
@@ -70,11 +73,11 @@ const Charts = {
     const step = Math.ceil(labels.length / 8);
     labels.forEach((l, i) => { if (i % step === 0 || i === labels.length - 1) svg += `<text x="${X(i)}" y="${height - 8}" text-anchor="middle">${l}</text>`; });
     svg += `</g>`;
-    if (min < 0 && max > 0) svg += `<line x1="${pad.l}" x2="${width - pad.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-3)" stroke-width="1"/>`;
+    if (min < 0 && max > 0) svg += `<line x1="${pad.l}" x2="${width - pad.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ink-3)" stroke-width="1"/>`;
     series.forEach((s, si) => {
       const pts = s.values.map((v, i) => [X(i), Y(v)]);
       const d = this.smooth(pts);
-      if (area && si === 0) svg += `<path class="area-anim" d="${d} L ${pts[pts.length - 1][0]} ${pad.t + H} L ${pts[0][0]} ${pad.t + H} Z" fill="url(#lg${si}${s.color.slice(1)})"/>`;
+      if (area && si === 0) svg += `<path class="area-anim" d="${d} L ${pts[pts.length - 1][0]} ${pad.t + H} L ${pts[0][0]} ${pad.t + H} Z" fill="url(#lg${si}${s.color.replace(/[^a-z0-9]/gi, "")})"/>`;
       svg += `<path class="line-anim" d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2.6}" stroke-linecap="round" ${s.dash ? `stroke-dasharray="${s.dash}" style="animation:none;stroke-dasharray:${s.dash}"` : ''}/>`;
       pts.forEach(([x, y], i) => {
         const tip = `<b>${esc(labels[i])}</b> · ${esc(s.name)}<br>${BRL.format(s.values[i])}`;
@@ -111,13 +114,13 @@ const Charts = {
       off += len;
     });
     svg += `</g>`;
-    svg += `<text x="${c}" y="${c - 2}" text-anchor="middle" font-size="19" font-weight="800" fill="var(--text)" class="money">${center}</text>`;
-    svg += `<text x="${c}" y="${c + 17}" text-anchor="middle" font-size="11" fill="var(--text-3)">${centerSub}</text></svg>`;
+    svg += `<text x="${c}" y="${c - 2}" text-anchor="middle" font-size="19" font-weight="800" fill="var(--ink)" class="money">${center}</text>`;
+    svg += `<text x="${c}" y="${c + 17}" text-anchor="middle" font-size="11" fill="var(--ink-3)">${centerSub}</text></svg>`;
     return `<div class="chart">${svg}</div>`;
   },
 
   /* Sparkline */
-  spark(values, color = '#7c5cff', w = 300, h = 46) {
+  spark(values, color = 'var(--brand)', w = 300, h = 46) {
     if (values.length < 2) return '';
     const max = Math.max(...values), min = Math.min(...values), sp = max - min || 1;
     const pts = values.map((v, i) => [(w * i) / (values.length - 1), h - 4 - ((v - min) / sp) * (h - 10)]);
@@ -130,7 +133,7 @@ const Charts = {
   /* Anel de pontuação */
   ring(value, { size = 132, stroke = 12, color } = {}) {
     const r = (size - stroke) / 2, C = 2 * Math.PI * r;
-    const col = color || (value >= 75 ? 'var(--pos)' : value >= 50 ? 'var(--warn)' : 'var(--neg)');
+    const col = color || (value >= 75 ? 'var(--pos)' : value >= 50 ? 'var(--amber-fill)' : 'var(--neg)');
     const id = 'rg' + Math.random().toString(36).slice(2, 7);
     return `<svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--surface-3)" stroke-width="${stroke}"/>
       <circle class="prog" id="${id}" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-target="${C * (1 - value / 100)}"/></svg>`;
