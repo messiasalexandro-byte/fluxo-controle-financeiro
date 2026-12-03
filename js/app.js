@@ -270,3 +270,13 @@ function exportCsv(list, name) {
 }
 
 App.init();
+
+/* App instalável (PWA): registra o service worker quando servido por http(s) */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => { }));
+}
+/* Atalho "Nova transação" do ícone do app */
+if (new URLSearchParams(location.search).get('novo') === '1') {
+  history.replaceState(null, '', location.pathname + location.hash);
+  setTimeout(() => { if (Store.state.settings.onboarded) Forms.transaction(); }, 300);
+}

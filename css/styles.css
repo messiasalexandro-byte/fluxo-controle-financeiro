@@ -633,3 +633,13 @@ body.privacy .money:hover { filter: none; }
 button.card { font: inherit; color: inherit; width: 100%; }
 .btn[disabled] { pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; }
+
+/* App instalado no celular: respeita entalhe e barra de gestos */
+@media (max-width: 860px) {
+  .topbar { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+  .main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+  .bottom-nav { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .fab { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+  .modal { padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+@media (display-mode: standalone) { body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; } }

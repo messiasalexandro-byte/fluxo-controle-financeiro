@@ -61,3 +61,21 @@ O app foi publicado como Artifact privado no claude.ai, com o aviso de que backu
 - Repositório Git iniciado, primeiro commit feito.
 - Repositório público `fluxo-controle-financeiro` criado no GitHub.
 - GitHub Pages ativado para o app rodar online, fora do Claude, com todas as funções (inclusive backup e CSV).
+
+---
+
+## 4. Virar aplicativo no celular
+
+> **Usuário:** Para virar um aplicativo no celular, o que preciso fazer?
+
+Recomendação: transformar o Fluxo em PWA (app instalável pelo navegador), sem precisar de Play Store ou App Store. Publicar nas lojas exigiria empacotar com Capacitor e conta de desenvolvedor (US$ 25 no Google, US$ 99/ano na Apple), o que não compensa para uso pessoal.
+
+> **Usuário:** Sim
+
+### O que foi feito
+
+- `manifest.json` com nome, cores, modo tela cheia e atalhos ("Nova transação" e "Relatórios").
+- Ícones gerados em `icons/` (192, 512, maskable e Apple 180 px).
+- `service-worker.js` que guarda o app no aparelho: usa a rede quando há internet e o cache quando não há.
+- Meta tags para iPhone e ajustes de layout para entalhe e barra de gestos.
+- Teste em navegador automático simulando celular: manifesto lido, service worker ativo e app abrindo **offline** sem erros.

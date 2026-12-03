@@ -9,6 +9,15 @@ Aplicativo web de controle financeiro pessoal, feito em HTML, CSS e JavaScript p
 - **Online:** abra o link acima.
 - **No computador:** baixe o repositório e dê dois cliques em `index.html`.
 
+### Instalar no celular
+
+O Fluxo é um app instalável (PWA): ganha ícone na tela inicial, abre em tela cheia e funciona sem internet.
+
+- **Android (Chrome):** abra o link → menu **⋮** → **Instalar app**.
+- **iPhone (Safari):** abra o link → **Compartilhar** → **Adicionar à Tela de Início**.
+
+Os dados ficam no aparelho. Para levar dados de um aparelho para outro, use **Backup** e **Restaurar** em Configurações.
+
 Na primeira abertura, escolha **Explorar com exemplo** (6 meses de dados fictícios) ou **Começar do zero**.
 
 ## Funcionalidades
@@ -46,6 +55,9 @@ js/analytics.js     score, insights, projeções e regra 50/30/20
 js/views.js         telas
 js/forms.js         janelas e formulários
 js/app.js           navegação e atalhos
+manifest.json       configuração do app instalável
+service-worker.js   cache para funcionar offline
+icons/              ícones do app
 ```
 
 ## Privacidade
