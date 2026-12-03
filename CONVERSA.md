@@ -121,3 +121,5 @@ Decisões com o usuário: identidade **nova** ("Esmeralda & Tinta", escolhida en
 - Retrato dos números com os dados de exemplo antes e depois da reforma: **idênticos**.
 - Teste automático em celular e computador, claro e escuro: sem erros de console e sem rolagem horizontal.
 - Revisão independente do agente `ui-ux-designer`: 11 achados, todos corrigidos. Os principais: o cartão de crédito destacava a fatura errada (escondia a fatura fechada a vencer), as médias dos relatórios dividiam por 12 meses mesmo com só 6 de dados, e os gráficos ficavam ilegíveis no celular.
+- Agente `teste-visual-fluxo` (primeira execução): todos os fluxos concluíram, inclusive deslizar e modo offline. Contraste do tema claro e áreas de toque ajustados depois do teste. Os avisos que restaram sobre a barra inferior são falso positivo: o roteiro não lê o fundo translúcido.
+- Publicado no GitHub Pages e gerado o **APK 1.1.0** com a mesma chave de assinatura (instala por cima da 1.0.0 sem perder dados), disponível na release v1.1.0.
